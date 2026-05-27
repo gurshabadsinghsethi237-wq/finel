@@ -50,6 +50,7 @@ export default function Dashboard() {
 
   // Active custom toast alerts
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const [mounted, setMounted] = useState(false);
 
   // Push notification/toast helper
   const addToast = useCallback((type: "success" | "info" | "warn", message: string) => {
@@ -66,7 +67,7 @@ export default function Dashboard() {
     setLogs((prev) => [...prev, { timestamp: time, source, level, message }]);
   }, []);
 
-  // Fetch persisted configs on mount
+  // Fetch persisted configs and assets on mount
   useEffect(() => {
     if (typeof window !== "undefined") {
       const stored = localStorage.getItem("vortex_pipeline_config");
@@ -78,8 +79,67 @@ export default function Dashboard() {
           // ignore
         }
       }
+
+      const storedAssets = localStorage.getItem("vortex_vault_assets");
+      if (storedAssets) {
+        try {
+          setAssets(JSON.parse(storedAssets));
+        } catch (e) {
+          // ignore
+        }
+      } else {
+        // High quality vertical stock B-roll assets as standard default registrations
+        const defaultAssets: AssetClip[] = [
+          {
+            id: "v-default-1",
+            name: "Abstract Neon Glowing Lines Loop",
+            url: "https://assets.mixkit.co/videos/preview/mixkit-abstract-glowing-lines-on-black-background-40742-large.mp4",
+            category: "Abstract",
+            tags: ["neon", "glowing", "loop", "abstract"],
+            status: "Available",
+            usageCount: 0,
+            duration: "0:10",
+            resolution: "1080x1920",
+            dateAdded: new Date().toISOString().split("T")[0]
+          },
+          {
+            id: "v-default-2",
+            name: "Golden Bitcoins Spinning Slow",
+            url: "https://assets.mixkit.co/videos/preview/mixkit-gold-bitcoin-spinning-in-slow-motion-42502-large.mp4",
+            category: "Crypto",
+            tags: ["bitcoin", "gold", "crypto", "trading"],
+            status: "Available",
+            usageCount: 0,
+            duration: "0:12",
+            resolution: "1080x1920",
+            dateAdded: new Date().toISOString().split("T")[0]
+          },
+          {
+            id: "v-default-3",
+            name: "Financial Market Candlestick Chart",
+            url: "https://assets.mixkit.co/videos/preview/mixkit-financial-candlestick-chart-glowing-screen-42512-large.mp4",
+            category: "Finance",
+            tags: ["chart", "candlestick", "finance", "trading"],
+            status: "Available",
+            usageCount: 0,
+            duration: "0:08",
+            resolution: "1080x1920",
+            dateAdded: new Date().toISOString().split("T")[0]
+          }
+        ];
+        setAssets(defaultAssets);
+        localStorage.setItem("vortex_vault_assets", JSON.stringify(defaultAssets));
+      }
+      setMounted(true);
     }
   }, []);
+
+  // Persist Vault assets in localStorage whenever they change
+  useEffect(() => {
+    if (mounted && typeof window !== "undefined") {
+      localStorage.setItem("vortex_vault_assets", JSON.stringify(assets));
+    }
+  }, [assets, mounted]);
 
   // Dynamic Connection Health Diagnostic Handshakes
   const runConnectionChecks = useCallback(async (config: typeof settingsConfig) => {
@@ -154,8 +214,10 @@ export default function Dashboard() {
 
   // Automatically trigger connection checks whenever settings config is updated
   useEffect(() => {
-    runConnectionChecks(settingsConfig);
-  }, [settingsConfig, runConnectionChecks]);
+    if (mounted) {
+      runConnectionChecks(settingsConfig);
+    }
+  }, [mounted, settingsConfig, runConnectionChecks]);
 
   // Real-time Supabase Job Tracker
   useEffect(() => {
