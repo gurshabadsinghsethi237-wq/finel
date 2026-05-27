@@ -66,10 +66,6 @@ export default function Navbar({
           </span>
         </div>
 
-        <div className="flex items-center space-x-2 border-l border-space-700 pl-6">
-          <span className="text-gray-500 text-[10px]">TOTAL RUNS:</span>
-          <span className="text-indigo-400 font-bold">142</span>
-        </div>
       </div>
 
       {/* Control Actions (Live Mode Status, Settings Button) */}
