@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
+import { getSupabaseClient } from "@/lib/supabaseClient";
 import { Play, Pause, Volume2, Download, CheckCircle2, Edit3, Save, Music, Clock, FileText, Share2, Sparkles, Loader2 } from "lucide-react";
 
 // Inline custom YouTube icon SVG to ensure robust builds
@@ -34,10 +35,11 @@ export interface RenderedVideo {
 interface ReviewDeckProps {
   video: RenderedVideo | null;
   onUpdateVideo: (updated: RenderedVideo) => void;
-  onAddLog: (source: string, level: "INFO" | "SUCCESS" | "WARN", message: string) => void;
+  onAddLog: (source: string, level: "INFO" | "SUCCESS" | "WARN" | "ERROR", message: string) => void;
+  currentJobId: string | null;
 }
 
-export default function ReviewDeck({ video, onUpdateVideo, onAddLog }: ReviewDeckProps) {
+export default function ReviewDeck({ video, onUpdateVideo, onAddLog, currentJobId }: ReviewDeckProps) {
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [durationSecs, setDurationSecs] = useState(0);
@@ -53,6 +55,7 @@ export default function ReviewDeck({ video, onUpdateVideo, onAddLog }: ReviewDec
   const [editDesc, setEditDesc] = useState("");
   const [editTags, setEditTags] = useState("");
   const [editScript, setEditScript] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement>(null);
 
@@ -106,19 +109,51 @@ export default function ReviewDeck({ video, onUpdateVideo, onAddLog }: ReviewDec
     setDurationSecs(videoRef.current.duration);
   };
 
-  const handleSaveMetadata = () => {
+  const handleSaveMetadata = async () => {
     if (!video) return;
     
-    const parsedTags = editTags.split(",").map(t => t.trim()).filter(Boolean);
-    onUpdateVideo({
-      ...video,
-      title: editTitle,
-      description: editDesc,
-      tags: parsedTags,
-      script: editScript
-    });
-    
-    onAddLog("QC-DECK", "SUCCESS", "Saved customized video metadata and draft edits.");
+    setIsSaving(true);
+    onAddLog("QC-DECK", "INFO", "Dispatching cloud sync update payload...");
+
+    try {
+      const parsedTags = editTags.split(",").map(t => t.trim()).filter(Boolean);
+      onUpdateVideo({
+        ...video,
+        title: editTitle,
+        description: editDesc,
+        tags: parsedTags,
+        script: editScript
+      });
+
+      if (currentJobId) {
+        const supabase = getSupabaseClient();
+        const { error } = await supabase
+          .from("video_jobs")
+          .update({
+            youtube_title: editTitle,
+            youtube_description: editDesc,
+            youtube_keywords: editTags,
+            // Also sync other schema fields to prevent misalignment
+            title: editTitle,
+            description: editDesc,
+            tags: parsedTags,
+            script: editScript,
+            narrative_script: editScript
+          })
+          .eq("id", currentJobId);
+
+        if (error) throw error;
+        
+        onAddLog("QC-DECK", "SUCCESS", `QA Adjustments committed successfully for Job: ${currentJobId}`);
+      } else {
+        onAddLog("QC-DECK", "WARN", "QA adjustments saved locally, but no active Cloud Job ID was found to synchronize.");
+      }
+    } catch (error: any) {
+      console.error("Error saving QA data:", error);
+      onAddLog("QC-DECK", "ERROR", `Failed to save database parameters: ${error.message || error}`);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handlePublish = () => {
@@ -184,7 +219,12 @@ export default function ReviewDeck({ video, onUpdateVideo, onAddLog }: ReviewDec
           </div>
         </div>
 
-        <div className="text-[10px] font-mono text-gray-500 flex items-center space-x-2">
+        <div className="text-[10px] font-mono text-gray-500 flex items-center space-x-2.5">
+          {currentJobId && (
+            <span className="bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 px-2.5 py-0.5 rounded-md font-bold tracking-wider">
+              ID: {currentJobId}
+            </span>
+          )}
           <span>RENDERED: {video.duration}</span>
         </div>
       </div>
@@ -360,10 +400,24 @@ export default function ReviewDeck({ video, onUpdateVideo, onAddLog }: ReviewDec
             {/* Save metadata button */}
             <button
               onClick={handleSaveMetadata}
-              className="w-full py-2 bg-space-800 border border-space-700 hover:border-space-600 text-xs font-semibold text-white rounded-lg flex items-center justify-center space-x-1.5 transition-colors cursor-pointer"
+              disabled={isSaving}
+              className={`w-full py-3 border text-xs font-bold rounded-lg flex items-center justify-center space-x-1.5 transition-all cursor-pointer select-none uppercase tracking-wider ${
+                isSaving 
+                  ? "bg-space-950/80 border-space-700 text-indigo-400/70 cursor-not-allowed"
+                  : "bg-indigo-500/10 hover:bg-indigo-500/20 border-indigo-500/30 hover:border-indigo-500/50 text-indigo-400 hover:text-white"
+              }`}
             >
-              <Save className="w-3.5 h-3.5 text-indigo-400" />
-              <span>COMMIT QA ADJUSTMENTS</span>
+              {isSaving ? (
+                <>
+                  <Loader2 className="w-4 h-4 text-indigo-400 animate-spin" />
+                  <span>💾 SAVING TO CLOUD...</span>
+                </>
+              ) : (
+                <>
+                  <Save className="w-3.5 h-3.5" />
+                  <span>💾 COMMIT QA ADJUSTMENTS</span>
+                </>
+              )}
             </button>
           </div>
 
