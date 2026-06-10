@@ -202,28 +202,27 @@ export default function Dashboard() {
         setN8nConnected(false);
         addLog("n8n-GATEWAY", "WARN", "n8n Webhook URL is not configured yet.");
       } else {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 1800);
-
-        fetch(config.n8nWebhookUrl, {
-          method: "GET",
-          mode: "no-cors",
-          signal: controller.signal
-        })
-          .then(() => {
-            clearTimeout(timeoutId);
-            setN8nConnected(true);
-            addLog("n8n-GATEWAY", "SUCCESS", `Live connection handshake completed: ${config.n8nWebhookUrl}`);
+        fetch("/api/webhook/proxy", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            targetUrl: config.n8nWebhookUrl,
+            payload: { action: "health_check" }
           })
-          .catch(() => {
-            clearTimeout(timeoutId);
-            if (config.n8nWebhookUrl.includes("localhost") || config.n8nWebhookUrl.includes("127.0.0.1")) {
+        })
+          .then(async (res) => {
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data.success) {
               setN8nConnected(true);
-              addLog("n8n-GATEWAY", "INFO", "Localhost n8n server assumed active (browser CORS/mixed-content bypass applied).");
+              addLog("n8n-GATEWAY", "SUCCESS", `Live connection handshake completed: ${config.n8nWebhookUrl}`);
             } else {
               setN8nConnected(false);
               addLog("n8n-GATEWAY", "ERROR", "Active connection refused: n8n server is offline or port is closed.");
             }
+          })
+          .catch(() => {
+            setN8nConnected(false);
+            addLog("n8n-GATEWAY", "ERROR", "Active connection refused: n8n server is offline or port is closed.");
           });
       }
     } catch (e) {
@@ -637,22 +636,26 @@ export default function Dashboard() {
       }
 
       addLog("n8n-GATEWAY", "INFO", `POST → ${webhookUrl}`);
-      const res = await fetch(webhookUrl, {
+      const res = await fetch("/api/webhook/proxy", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          title: config.title,
-          script: config.script,
-          aspectRatio: config.aspectRatio,
-          voice: config.voice,
-          tone: config.tone,
-          subtitleStyle: config.subtitleStyle,
-          musicCategory: config.musicCategory,
-          duration: config.duration
+          targetUrl: webhookUrl,
+          payload: {
+            title: config.title,
+            script: config.script,
+            aspectRatio: config.aspectRatio,
+            voice: config.voice,
+            tone: config.tone,
+            subtitleStyle: config.subtitleStyle,
+            musicCategory: config.musicCategory,
+            duration: config.duration
+          }
         })
       });
 
-      if (!res.ok) throw new Error(`Webhook responded ${res.status}`);
+      const result = await res.json();
+      if (!res.ok || !result.success) throw new Error(result.error || `Webhook responded ${result.status}`);
 
       addLog("n8n-GATEWAY", "SUCCESS", "Webhook acknowledged. Waiting for job creation...");
       setWaitingForJob(true);

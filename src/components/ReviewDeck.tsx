@@ -212,20 +212,24 @@ export default function ReviewDeck({ video, onUpdateVideo, onAddLog, currentJobI
 
         onAddLog("YOUTUBE-API", "INFO", `Triggering publish webhook at ${publishWebhookUrl}...`);
         
-        const res = await fetch(publishWebhookUrl, {
+        const res = await fetch("/api/webhook/proxy", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            db_row_id: currentJobId,
-            youtube_title: editTitle,
-            youtube_description: editDesc,
-            youtube_keywords: editTags,
-            videoUrl: video.videoUrl
+            targetUrl: publishWebhookUrl,
+            payload: {
+              db_row_id: currentJobId,
+              youtube_title: editTitle,
+              youtube_description: editDesc,
+              youtube_keywords: editTags,
+              videoUrl: video.videoUrl
+            }
           })
         });
 
-        if (!res.ok) {
-          throw new Error(`Webhook responded with status ${res.status}`);
+        const result = await res.json();
+        if (!res.ok || !result.success) {
+          throw new Error(result.error || `Webhook responded with status ${result.status}`);
         }
 
         setPublishProgress(80);

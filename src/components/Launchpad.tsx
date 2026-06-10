@@ -50,14 +50,18 @@ export default function Launchpad({ onGenerate, isGenerating, researchWebhookUrl
 
       const scanStartTime = new Date().toISOString();
 
-      const response = await fetch(researchWebhookUrl, {
+      const response = await fetch("/api/webhook/proxy", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "scan_trends", timestamp: scanStartTime })
+        body: JSON.stringify({
+          targetUrl: researchWebhookUrl,
+          payload: { action: "scan_trends", timestamp: scanStartTime }
+        })
       });
 
-      if (!response.ok) {
-        throw new Error("Failed to trigger research pipeline.");
+      const result = await response.json();
+      if (!response.ok || !result.success) {
+        throw new Error(result.error || "Failed to trigger research pipeline.");
       }
 
       // Wait until the table is filled with the content
