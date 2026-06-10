@@ -567,50 +567,51 @@ export default function Dashboard() {
     };
   }, [settingsConfig, isGenerating, currentJobId, addLog, addToast]);
 
-  // ─── SSE: Real-time n8n feedback stream ───────────────────────────
+  // ─── Polling: Real-time n8n feedback stream (serverless-safe) ────
   useEffect(() => {
     if (!isGenerating) return;
 
     const pipelineId = currentJobId || 'pipeline-core-01';
-    const eventSource = new EventSource(`/api/logs/stream?pipelineId=${pipelineId}`);
+    let sinceISO = new Date().toISOString();
+    let stopped = false;
 
-    eventSource.onmessage = (event) => {
-      try {
-        const payload = JSON.parse(event.data);
+    addLog('LOG-POLLER', 'SUCCESS', `Pipeline log polling started [${pipelineId}]`);
 
-        // Skip the initial connection heartbeat
-        if (payload.type === 'connected') {
-          addLog('SSE-GATEWAY', 'SUCCESS', `Live feedback stream connected [${payload.pipelineId}]`);
-          return;
-        }
+    const poll = async () => {
+      while (!stopped) {
+        try {
+          const res = await fetch(`/api/logs/stream?pipelineId=${encodeURIComponent(pipelineId)}&since=${encodeURIComponent(sinceISO)}`);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const { logs } = await res.json();
 
-        // Feed log line into the Assembly Line console
-        if (payload.type === 'log') {
-          const source = (payload.stage || 'n8n').toUpperCase();
-          const level: 'INFO' | 'SUCCESS' | 'WARN' | 'ERROR' = payload.level || 'INFO';
-          addLog(source, level, payload.message || '');
+          if (Array.isArray(logs) && logs.length > 0) {
+            for (const payload of logs) {
+              const source = (payload.stage || 'n8n').toUpperCase();
+              const level: 'INFO' | 'SUCCESS' | 'WARN' | 'ERROR' = payload.level || 'INFO';
+              addLog(source, level, payload.message || '');
 
-          // If the n8n payload includes a pipeline status update, drive the stepper
-          if (payload.status) {
-            updateUI(payload.status, payload.data || {});
+              if (payload.status) {
+                updateUI(payload.status, payload.data || {});
+              }
+              if (payload.progress !== undefined) {
+                setProgress(Number(payload.progress));
+              }
+            }
+            // Advance cursor past the last log we received
+            sinceISO = new Date().toISOString();
           }
-
-          // If the n8n payload includes a progress value, update the bar directly
-          if (payload.progress !== undefined) {
-            setProgress(Number(payload.progress));
-          }
+        } catch {
+          // Silently retry on next tick
         }
-      } catch {
-        // Ignore malformed SSE data
+        // Wait 1.5s before the next poll
+        await new Promise((r) => setTimeout(r, 1500));
       }
     };
 
-    eventSource.onerror = () => {
-      console.warn('SSE connection lost. Will auto-reconnect...');
-    };
+    poll();
 
     return () => {
-      eventSource.close();
+      stopped = true;
     };
   }, [isGenerating, currentJobId, addLog, updateUI]);
 

@@ -1,47 +1,59 @@
 import { NextResponse } from 'next/server';
+import { createClient } from '@supabase/supabase-js';
 
-// Global map to hold active SSE client connections per pipeline
-// Using globalThis to persist across hot reloads in dev
-const globalForSSE = globalThis as typeof globalThis & {
-  logStreamControllers?: Map<string, {
-    send: (data: Record<string, unknown>) => void;
-    close: () => void;
-  }>;
-};
+// ─── Supabase-backed log ingestion ──────────────────────────────────────────
+// Writes incoming n8n pipeline logs to the `pipeline_logs` table in Supabase.
+// This replaces the old in-memory globalThis relay that only worked on a
+// persistent Node server and silently failed on serverless (Netlify, Vercel).
 
-if (!globalForSSE.logStreamControllers) {
-  globalForSSE.logStreamControllers = new Map();
+function getSupabase() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  if (!url || !key) return null;
+  return createClient(url, key);
 }
 
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { pipelineId = 'pipeline-core-01', stage, level, message, status, progress, videoUrl, data } = body;
+    const {
+      pipelineId = 'pipeline-core-01',
+      stage,
+      level,
+      message,
+      status,
+      progress,
+      videoUrl,
+      data,
+    } = body;
 
-    const timestamp = new Date().toLocaleTimeString('en-US', { hour12: false });
+    const timestamp = new Date().toISOString();
 
-    // Broadcast to all connected SSE clients for this pipeline
-    const activeClient = globalForSSE.logStreamControllers?.get(pipelineId);
+    const supabase = getSupabase();
 
-    if (activeClient) {
-      activeClient.send({
-        type: 'log',
-        timestamp,
+    if (supabase) {
+      // Persist the log entry so the frontend can poll it
+      const { error } = await supabase.from('pipeline_logs').insert({
+        pipeline_id: pipelineId,
         stage: stage || 'n8n',
         level: level || 'INFO',
         message: message || '',
-        // Optional pipeline state updates
-        ...(status && { status }),
-        ...(progress !== undefined && { progress }),
-        ...(videoUrl && { videoUrl }),
-        ...(data && { data }),
+        status: status || null,
+        progress: progress !== undefined ? Number(progress) : null,
+        video_url: videoUrl || null,
+        extra_data: data || null,
+        created_at: timestamp,
       });
+
+      if (error) {
+        console.error('Failed to insert pipeline log:', error.message);
+      }
     }
 
     return NextResponse.json({
       success: true,
-      status: 'broadcasted',
-      clientConnected: !!activeClient,
+      status: 'persisted',
+      timestamp,
     });
   } catch (error: unknown) {
     const errMsg = error instanceof Error ? error.message : 'Unknown error';

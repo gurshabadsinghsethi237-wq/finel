@@ -1,0 +1,29 @@
+# ─── Netlify Configuration for FinelAI Video Pipeline ──────────────────────
+# Next.js 16 is auto-detected. The @netlify/plugin-nextjs adapter
+# is injected automatically — do NOT add it to package.json.
+
+[build]
+  command   = "npm run build"
+  publish   = ".next"
+
+# ─── Environment variable defaults (non-sensitive) ─────────────────────────
+# Sensitive values (Supabase keys, webhook URLs) must be set in
+# Netlify Dashboard → Site settings → Environment variables.
+[build.environment]
+  NODE_VERSION      = "20"
+  NEXT_TELEMETRY_DISABLED = "1"
+
+# ─── Headers ───────────────────────────────────────────────────────────────
+# Security & caching headers applied to all pages
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Frame-Options         = "DENY"
+    X-Content-Type-Options  = "nosniff"
+    Referrer-Policy         = "strict-origin-when-cross-origin"
+
+# Cache static assets aggressively
+[[headers]]
+  for = "/_next/static/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
