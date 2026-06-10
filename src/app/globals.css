@@ -1,106 +1,138 @@
 @import "tailwindcss";
 
 @theme {
-  --color-space-950: #030712;
-  --color-space-900: #090d16;
-  --color-space-800: #111827;
-  --color-space-700: #1f2937;
-  --color-space-600: #374151;
-  --color-brand-glow: rgba(139, 92, 246, 0.15);
+  --color-space-950: #f8f7fc;
+  --color-space-900: #f1eef8;
+  --color-space-800: #e8e4f2;
+  --color-space-700: #d8d3e8;
+  --color-space-600: #c5bfdb;
+  --color-brand-purple: #7c3aed;
+  --color-brand-purple-light: #a78bfa;
+  --color-brand-purple-bg: #f3f0ff;
+  --color-brand-purple-border: #e4dcf7;
+  --color-surface-card: #ffffff;
+  --color-surface-bg: #f5f3fa;
+  --color-text-primary: #1e1b2e;
+  --color-text-secondary: #6b6882;
+  --color-text-muted: #9e9bb0;
   
   --animate-pulse-slow: pulse-slow 3s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-  --animate-glow: glow 2s ease-in-out infinite alternate;
   --animate-float: float 6s ease-in-out infinite;
+  --animate-slide-up: slide-up 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  --animate-fade-in: fade-in 0.35s ease-out forwards;
   
   @keyframes pulse-slow {
     0%, 100% { opacity: 1; }
     50% { opacity: 0.4; }
   }
-  @keyframes glow {
-    0% { box-shadow: 0 0 5px rgba(99, 102, 241, 0.2), 0 0 10px rgba(99, 102, 241, 0.1); }
-    100% { box-shadow: 0 0 15px rgba(99, 102, 241, 0.4), 0 0 25px rgba(99, 102, 241, 0.2); }
-  }
   @keyframes float {
     0%, 100% { transform: translateY(0px); }
-    50% { transform: translateY(-10px); }
+    50% { transform: translateY(-4px); }
+  }
+  @keyframes slide-up {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
   }
 }
 
 :root {
-  --background: #05050a;
-  --foreground: #f3f4f6;
+  --background: #f5f3fa;
+  --foreground: #1e1b2e;
 }
 
 body {
   background-color: var(--background);
   color: var(--foreground);
-  font-family: var(--font-sans), system-ui, sans-serif;
+  font-family: 'Inter', var(--font-sans), system-ui, -apple-system, sans-serif;
   overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
 }
 
-/* Custom Scrollbar for sleek SaaS look */
+/* Custom Scrollbar — soft light theme */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #090d16;
+  background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #1f2937;
+  background: #d4d0e0;
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #374151;
+  background: #b8b4c6;
 }
 
-/* Glassmorphism utility */
+/* Card elevation system */
+.card-elevated {
+  background: white;
+  border-radius: 16px;
+  border: 1px solid #e8e4f2;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04), 0 4px 12px rgba(124, 58, 237, 0.03);
+  transition: box-shadow 0.3s ease, border-color 0.3s ease;
+}
+
+.card-elevated:hover {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06), 0 8px 24px rgba(124, 58, 237, 0.06);
+  border-color: #d8d3e8;
+}
+
+.card-flat {
+  background: white;
+  border-radius: 12px;
+  border: 1px solid #ece8f5;
+}
+
+/* Glass panel for overlays */
 .glass-panel {
-  background: rgba(17, 24, 39, 0.7);
-  backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(232, 228, 242, 0.8);
 }
 
-.glass-panel-hover:hover {
-  background: rgba(22, 30, 47, 0.85);
-  border-color: rgba(99, 102, 241, 0.25);
-  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.5);
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+/* Tab system */
+.tab-active {
+  background: white;
+  color: #7c3aed;
+  font-weight: 700;
+  box-shadow: 0 1px 4px rgba(124, 58, 237, 0.1);
+  border-radius: 10px;
 }
 
-/* Neon Glows */
-.neon-glow-indigo {
-  box-shadow: 0 0 20px rgba(99, 102, 241, 0.15);
+.tab-inactive {
+  color: #6b6882;
+  font-weight: 500;
+  border-radius: 10px;
+  transition: all 0.2s ease;
 }
 
-.neon-glow-emerald {
-  box-shadow: 0 0 20px rgba(16, 185, 129, 0.15);
+.tab-inactive:hover {
+  color: #1e1b2e;
+  background: rgba(124, 58, 237, 0.04);
 }
 
-.neon-glow-rose {
-  box-shadow: 0 0 20px rgba(244, 63, 94, 0.15);
+/* Progress bar colors */
+.progress-gradient {
+  background: linear-gradient(90deg, #7c3aed, #a78bfa, #c084fc);
 }
 
-/* Elegant radial gradients for page backgrounds */
-.bg-radial-grid {
-  background-size: 40px 40px;
-  background-image: 
-    linear-gradient(to right, rgba(255, 255, 255, 0.015) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.015) 1px, transparent 1px);
-}
+/* Participant color bars */
+.bar-purple { background: #7c3aed; }
+.bar-blue { background: #3b82f6; }
+.bar-red { background: #ef4444; }
+.bar-green { background: #10b981; }
+.bar-orange { background: #f59e0b; }
+.bar-pink { background: #ec4899; }
 
-.bg-radial-gradient-glow {
-  background: radial-gradient(circle 800px at 50% 200px, rgba(99, 102, 241, 0.08), transparent 80%);
-}
-
-.bg-radial-gradient-glow-2 {
-  background: radial-gradient(circle 600px at 100% 60%0px, rgba(16, 185, 129, 0.04), transparent 80%);
-}
-
-/* Custom shimmer animations */
+/* Subtle shimmer for loading states */
 @keyframes shimmer {
   100% { transform: translateX(100%); }
 }
@@ -119,11 +151,146 @@ body {
   transform: translateX(-100%);
   background-image: linear-gradient(
     90deg,
-    rgba(255, 255, 255, 0) 0%,
-    rgba(255, 255, 255, 0.03) 20%,
-    rgba(255, 255, 255, 0.08) 60%,
-    rgba(255, 255, 255, 0) 100%
+    rgba(124, 58, 237, 0) 0%,
+    rgba(124, 58, 237, 0.03) 20%,
+    rgba(124, 58, 237, 0.06) 60%,
+    rgba(124, 58, 237, 0) 100%
   );
   animation: shimmer 2s infinite;
   content: '';
+}
+
+/* Video grid styling */
+.video-grid-item {
+  border-radius: 12px;
+  overflow: hidden;
+  position: relative;
+  background: #1e1b2e;
+  aspect-ratio: 16 / 9;
+}
+
+.video-grid-item::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, transparent 50%, rgba(0, 0, 0, 0.5));
+  pointer-events: none;
+}
+
+/* Audio waveform styling */
+.waveform-bar {
+  width: 3px;
+  border-radius: 2px;
+  transition: height 0.15s ease;
+}
+
+/* Sidebar icon button */
+.sidebar-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s ease;
+  color: #9e9bb0;
+  cursor: pointer;
+}
+
+.sidebar-icon:hover {
+  background: rgba(124, 58, 237, 0.08);
+  color: #7c3aed;
+}
+
+.sidebar-icon.active {
+  background: rgba(124, 58, 237, 0.1);
+  color: #7c3aed;
+}
+
+/* Input styling */
+.input-field {
+  width: 100%;
+  background: #faf9fe;
+  border: 1px solid #e8e4f2;
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 13px;
+  color: #1e1b2e;
+  transition: all 0.2s ease;
+  outline: none;
+}
+
+.input-field:focus {
+  border-color: #a78bfa;
+  box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.08);
+}
+
+.input-field::placeholder {
+  color: #b5b2c5;
+}
+
+/* Badge styles */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.badge-purple {
+  background: #f3f0ff;
+  color: #7c3aed;
+  border: 1px solid #e4dcf7;
+}
+
+.badge-green {
+  background: #ecfdf5;
+  color: #059669;
+  border: 1px solid #d1fae5;
+}
+
+.badge-red {
+  background: #fef2f2;
+  color: #dc2626;
+  border: 1px solid #fecaca;
+}
+
+/* Participant avatar ring */
+.avatar-ring {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: white;
+  flex-shrink: 0;
+}
+
+/* Animate slide in from left */
+@keyframes slide-in-left {
+  from { opacity: 0; transform: translateX(-16px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+.animate-slide-in-left {
+  animation: slide-in-left 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Talk percentage bar */
+.talk-bar {
+  height: 6px;
+  border-radius: 3px;
+  display: flex;
+  overflow: hidden;
+}
+
+.talk-bar-segment {
+  height: 100%;
+  transition: width 0.3s ease;
 }

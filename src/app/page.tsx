@@ -2,20 +2,65 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import Navbar from "@/components/Navbar";
-import Launchpad, { LaunchpadConfig } from "@/components/Launchpad";
-import AssemblyLine, { LogLine } from "@/components/AssemblyLine";
-import ReviewDeck, { RenderedVideo } from "@/components/ReviewDeck";
-import Vault, { AssetClip } from "@/components/Vault";
+
+import Launchpad from "@/components/Launchpad";
+import AssemblyLine from "@/components/AssemblyLine";
+import ReviewDeck from "@/components/ReviewDeck";
 import SettingsModal from "@/components/SettingsModal";
 import { getSupabaseClient } from "@/lib/supabaseClient";
-import { AlertCircle, CheckCircle2, Info, X, Sparkles, Terminal, Play, Film } from "lucide-react";
+import { AlertCircle, CheckCircle2, Info, X, Rocket, Clapperboard, MonitorPlay } from "lucide-react";
 
-// standard interface definitions
-
+// Preserved interfaces from original codebase
 interface Toast {
   id: string;
   type: "success" | "info" | "warn";
   message: string;
+}
+
+// Keep original exported interfaces for backwards compatibility
+export interface LaunchpadConfig {
+  title: string;
+  script: string;
+  prompt?: string;
+  sourceType?: "prompt" | "link" | "trend";
+  aspectRatio?: "9:16" | "16:9";
+  voice?: string;
+  tone?: string;
+  subtitleStyle?: string;
+  musicCategory?: string;
+  duration?: string;
+}
+
+export interface LogLine {
+  timestamp: string;
+  level: "INFO" | "SUCCESS" | "WARN" | "ERROR";
+  source: string;
+  message: string;
+}
+
+export interface RenderedVideo {
+  title: string;
+  description: string;
+  tags: string[];
+  script: string;
+  videoUrl: string;
+  musicTrack: string;
+  subtitleStyle: string;
+  duration: string;
+  timestamp: string;
+}
+
+export interface AssetClip {
+  id: string;
+  name: string;
+  url: string;
+  category: string;
+  tags: string[];
+  status: string;
+  usageCount: number;
+  duration: string;
+  resolution: string;
+  dateAdded: string;
 }
 
 export default function Dashboard() {
@@ -25,25 +70,29 @@ export default function Dashboard() {
   const [supabaseConnected, setSupabaseConnected] = useState(true);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [settingsConfig, setSettingsConfig] = useState(() => {
+    const defaultSettings = {
+      n8nResearchWebhookUrl: "http://localhost:5678/webhook/research-trigger",
+      n8nWebhookUrl: "http://localhost:5678/webhook/video-render-trigger",
+      n8nPublishWebhookUrl: "http://localhost:5678/webhook/publish-trigger",
+      supabaseUrl: "",
+      supabaseAnonKey: ""
+    };
     if (typeof window !== "undefined") {
       const stored = localStorage.getItem("vortex_pipeline_config");
       if (stored) {
         try {
-          return JSON.parse(stored);
+          const parsed = JSON.parse(stored);
+          return { ...defaultSettings, ...parsed };
         } catch (e) {
           // ignore
         }
       }
     }
-    return {
-      n8nWebhookUrl: "http://localhost:5678/webhook/video-render-trigger",
-      supabaseUrl: "https://placeholder-url.supabase.co",
-      supabaseAnonKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.placeholder-key"
-    };
+    return defaultSettings;
   });
 
-  // Active Dashboard Section Tab
-  const [activeSection, setActiveSection] = useState<"launchpad" | "assembly" | "review" | "vault">("launchpad");
+  // Active workspace view
+  const [activeView, setActiveView] = useState<"launchpad" | "assembly" | "review">("launchpad");
 
   // Pipeline Status State
   const [isGenerating, setIsGenerating] = useState(false);
@@ -51,6 +100,7 @@ export default function Dashboard() {
   const [progress, setProgress] = useState(0);
   const [currentJobId, setCurrentJobId] = useState<string | null>(null);
   const [waitingForJob, setWaitingForJob] = useState(false);
+  const [pipelineError, setPipelineError] = useState<string | null>(null);
 
   // Real-time logging console
   const [logs, setLogs] = useState<LogLine[]>([]);
@@ -100,46 +150,7 @@ export default function Dashboard() {
         } catch (e) {
           // ignore
         }
-      } else {
-        // High quality vertical stock B-roll assets as standard default registrations
-        const defaultAssets: AssetClip[] = [
-          {
-            id: "v-default-1",
-            name: "Abstract Neon Glowing Lines Loop",
-            url: "https://assets.mixkit.co/videos/preview/mixkit-abstract-glowing-lines-on-black-background-40742-large.mp4",
-            category: "Abstract",
-            tags: ["neon", "glowing", "loop", "abstract"],
-            status: "Available",
-            usageCount: 0,
-            duration: "0:10",
-            resolution: "1080x1920",
-            dateAdded: new Date().toISOString().split("T")[0]
-          },
-          {
-            id: "v-default-2",
-            name: "Golden Bitcoins Spinning Slow",
-            url: "https://assets.mixkit.co/videos/preview/mixkit-gold-bitcoin-spinning-in-slow-motion-42502-large.mp4",
-            category: "Crypto",
-            tags: ["bitcoin", "gold", "crypto", "trading"],
-            status: "Available",
-            usageCount: 0,
-            duration: "0:12",
-            resolution: "1080x1920",
-            dateAdded: new Date().toISOString().split("T")[0]
-          },
-          {
-            id: "v-default-3",
-            name: "Financial Market Candlestick Chart",
-            url: "https://assets.mixkit.co/videos/preview/mixkit-financial-candlestick-chart-glowing-screen-42512-large.mp4",
-            category: "Finance",
-            tags: ["chart", "candlestick", "finance", "trading"],
-            status: "Available",
-            usageCount: 0,
-            duration: "0:08",
-            resolution: "1080x1920",
-            dateAdded: new Date().toISOString().split("T")[0]
-          }
-        ];
+        const defaultAssets: AssetClip[] = [];
         setAssets(defaultAssets);
         localStorage.setItem("vortex_vault_assets", JSON.stringify(defaultAssets));
       }
@@ -191,13 +202,12 @@ export default function Dashboard() {
         setN8nConnected(false);
         addLog("n8n-GATEWAY", "WARN", "n8n Webhook URL is not configured yet.");
       } else {
-        // Lightweight abortable connection ping to check if the port is actively listening
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 1800);
 
         fetch(config.n8nWebhookUrl, {
           method: "GET",
-          mode: "no-cors", // Safely bypasses CORS issues for basic TCP connectivity validation
+          mode: "no-cors",
           signal: controller.signal
         })
           .then(() => {
@@ -207,7 +217,6 @@ export default function Dashboard() {
           })
           .catch(() => {
             clearTimeout(timeoutId);
-            // If localhost/127.0.0.1 fails, it is highly likely blocked by browser security (CORS/Mixed Content)
             if (config.n8nWebhookUrl.includes("localhost") || config.n8nWebhookUrl.includes("127.0.0.1")) {
               setN8nConnected(true);
               addLog("n8n-GATEWAY", "INFO", "Localhost n8n server assumed active (browser CORS/mixed-content bypass applied).");
@@ -237,7 +246,6 @@ export default function Dashboard() {
     console.log("Database updated! New status:", newStatus);
     addLog("SUPABASE", "SUCCESS", `Status update received: ${newStatus}`);
 
-    // Map status to UI progress bar and logging steps
     if (newStatus === "Scripting" || newStatus === "Pending" || newStatus === "Drafting Script") {
       setCurrentStep(1);
       setProgress(25);
@@ -255,10 +263,9 @@ export default function Dashboard() {
       setCurrentStep(4);
       setIsGenerating(false);
 
-      const renderedUrl = rowData.video_url || rowData.videoUrl || "";
+      const renderedUrl = rowData.final_video_url || rowData.video_url || rowData.videoUrl || rowData.url_link || rowData.url || rowData.link || "";
       const scriptContent = rowData.script || rowData.narrative_script || "Compiled script successfully completed.";
       
-      // Load YouTube-specific values if they exist, fallback to general titles
       const titleContent = rowData.youtube_title || rowData.title || rowData.topic_title || "FinelAI Render Result";
       const descContent = rowData.youtube_description || rowData.description || `Generated by FinelAI Video Pipeline.\n\nScript:\n${scriptContent}`;
       
@@ -286,19 +293,112 @@ export default function Dashboard() {
       };
 
       setRenderedVideo(finalVideo);
-      setActiveSection("review");
       addToast("success", "🎉 Live Pipeline Render Complete!");
       addLog("ENGINE", "SUCCESS", "Compiled vertical payload dispatched successfully to Review Deck.");
     } else if (newStatus === "Failed") {
       setIsGenerating(false);
       setProgress(0);
       setCurrentStep(0);
-      addToast("warn", "Pipeline execution failed on rendering server.");
-      addLog("ENGINE", "ERROR", `Rendering node returned error state. See Supabase row metadata logs.`);
+      
+      const errorMsg = rowData.error_message || rowData.errorMessage || rowData.error || rowData.error_details || rowData.message || "Pipeline execution failed on rendering server.";
+      setPipelineError(errorMsg);
+      addToast("warn", "Pipeline execution failed.");
+      addLog("ENGINE", "ERROR", `Pipeline failure details: ${errorMsg}`);
     }
-  }, [addLog, addToast]);
+  }, [addLog, addToast, setPipelineError]);
 
-  // Phase 1: Watch for new rows being INSERTED into video_jobs (waiting for n8n to create the job)
+  // Auto-load the latest completed video from video_jobs on mount & when switching to review tab
+  // When force=true, skip the renderedVideo guard so it always re-fetches
+  const loadLatestVideoFromDB = useCallback(async (force = false) => {
+    // Try settingsConfig first, then fall back to localStorage (same source getSupabaseClient uses)
+    let clientUrl = settingsConfig.supabaseUrl;
+    let clientAnonKey = settingsConfig.supabaseAnonKey;
+
+    if (!clientUrl || !clientAnonKey) {
+      try {
+        const stored = typeof window !== "undefined" ? localStorage.getItem("vortex_pipeline_config") : null;
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          if (parsed.supabaseUrl) clientUrl = parsed.supabaseUrl;
+          if (parsed.supabaseAnonKey) clientAnonKey = parsed.supabaseAnonKey;
+        }
+      } catch (e) {
+        // ignore
+      }
+    }
+
+    if (!clientUrl || clientUrl.includes("placeholder-url") || !clientAnonKey || clientAnonKey.includes("placeholder-key")) {
+      addLog("SUPABASE", "WARN", "Cannot refetch — Supabase credentials not configured. Set them in Settings.");
+      return;
+    }
+
+    if (!force && renderedVideo) return;
+
+    try {
+      addLog("SUPABASE", "INFO", "Fetching latest completed video from database...");
+      const supabase = getSupabaseClient(clientUrl, clientAnonKey);
+      const { data, error } = await supabase
+        .from("video_jobs")
+        .select("*")
+        .in("status", ["Complete", "Completed", "Ready"])
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .single();
+
+      if (error || !data) {
+        addLog("SUPABASE", "WARN", "No completed video jobs found in database.");
+        return;
+      }
+
+      const renderedUrl = data.final_video_url || data.video_url || data.videoUrl || data.url_link || data.url || data.link || "";
+      if (!renderedUrl) {
+        addLog("SUPABASE", "WARN", "Latest job has no video URL.");
+        return;
+      }
+
+      const scriptContent = data.script || data.narrative_script || "";
+      const titleContent = data.youtube_title || data.title || data.topic_title || "FinelAI Render Result";
+      const descContent = data.youtube_description || data.description || `Generated by FinelAI Video Pipeline.`;
+
+      let tagsArray: string[] = ["finance", "finelai", "vertical"];
+      if (data.youtube_keywords) {
+        tagsArray = typeof data.youtube_keywords === "string"
+          ? data.youtube_keywords.split(",").map((t: string) => t.trim()).filter(Boolean)
+          : data.youtube_keywords;
+      } else if (data.tags) {
+        tagsArray = typeof data.tags === "string"
+          ? data.tags.split(",").map((t: string) => t.trim()).filter(Boolean)
+          : data.tags;
+      }
+
+      const loadedVideo = {
+        title: titleContent,
+        description: descContent,
+        tags: tagsArray,
+        script: scriptContent,
+        videoUrl: renderedUrl,
+        musicTrack: data.music_track || "Ambient Synthwave",
+        subtitleStyle: data.subtitle_style || "Caption Pro (Yellow Highlight)",
+        duration: data.duration || "0:58",
+        timestamp: new Date().toLocaleTimeString()
+      };
+
+      setRenderedVideo(loadedVideo);
+      setCurrentJobId(String(data.id));
+      addLog("SUPABASE", "SUCCESS", `Loaded latest completed video from database (Job ID: ${data.id})`);
+    } catch (e: any) {
+      addLog("SUPABASE", "ERROR", `Error loading latest video: ${e.message || e}`);
+    }
+  }, [settingsConfig, renderedVideo, addLog]);
+
+  // Trigger auto-load on mount
+  useEffect(() => {
+    if (mounted && supabaseConnected) {
+      loadLatestVideoFromDB();
+    }
+  }, [mounted, supabaseConnected, loadLatestVideoFromDB]);
+
+  // Phase 1: Watch for new rows being INSERTED into video_jobs
   useEffect(() => {
     if (!waitingForJob) return;
 
@@ -332,7 +432,6 @@ export default function Dashboard() {
             setCurrentJobId(String(newRow.id));
             setWaitingForJob(false);
 
-            // Apply the initial status from the inserted row
             if (newRow.status) {
               updateUI(newRow.status, newRow);
             }
@@ -360,7 +459,6 @@ export default function Dashboard() {
     console.log(`Listening for Supabase UPDATE events on Job ID: ${currentJobId}`);
     addLog("SUPABASE", "INFO", `Tracking real-time updates for Job ID = ${currentJobId}...`);
 
-    // Fetch initial status to bridge any realtime lag
     const fetchInitialJobStatus = async () => {
       try {
         const { data, error } = await supabase
@@ -386,7 +484,6 @@ export default function Dashboard() {
 
     fetchInitialJobStatus();
 
-    // Subscribe to UPDATE events on this specific row
     const channel = supabase
       .channel(`job-tracker-${currentJobId}`)
       .on(
@@ -409,168 +506,197 @@ export default function Dashboard() {
         addLog("SUPABASE", "INFO", `UPDATE tracker subscription: ${status}`);
       });
 
-    // Cleanup
     return () => {
       supabase.removeChannel(channel);
     };
+
   }, [currentJobId, addLog, addToast, settingsConfig]);
 
-  // DB Handlers (Recycle & Delete Assets)
-  const handleRecycleAsset = useCallback((id: string) => {
-    setAssets((prev) =>
-      prev.map((asset) =>
-        asset.id === id ? { ...asset, status: "Available", usageCount: Math.max(0, asset.usageCount - 1) } : asset
-      )
-    );
-    addToast("success", "Clip status recycled to AVAILABLE!");
-    addLog("POSTGRES-DB", "SUCCESS", `Asset ID ${id} flag reset to 'Available'. Usage index adjusted.`);
-  }, [addToast, addLog]);
+  // Phase 3: Watch for new rows in the pipeline_errors table
+  useEffect(() => {
+    const clientUrl = settingsConfig.supabaseUrl;
+    const clientAnonKey = settingsConfig.supabaseAnonKey;
 
-  const handleDeleteAsset = useCallback((id: string) => {
-    setAssets((prev) => prev.filter((asset) => asset.id !== id));
-    addToast("warn", "Clip purged from B-Roll database catalog.");
-    addLog("POSTGRES-DB", "WARN", `Asset ID ${id} deleted from catalog.`);
-  }, [addToast, addLog]);
+    if (!clientUrl || clientUrl.includes("placeholder-url") || !clientAnonKey || clientAnonKey.includes("placeholder-key")) {
+      return;
+    }
 
-  const handleBulkUpload = useCallback((rawUrls: string, category: string, rawTags: string) => {
-    const urls = rawUrls.split("\n").map(u => u.trim()).filter(Boolean);
-    const tags = rawTags.split(",").map(t => t.trim()).filter(Boolean);
+    const supabase = getSupabaseClient(clientUrl, clientAnonKey);
 
-    const newClips: AssetClip[] = urls.map((url, index) => {
-      // Create a neat mock title from URL
-      let name = `Custom Stock Asset #${Math.floor(Math.random() * 1000)}`;
-      try {
-        const parts = url.split("/");
-        const filename = parts[parts.length - 1];
-        if (filename) name = filename.replace(/-/g, " ").split(".")[0] || name;
-      } catch (e) { }
+    console.log("Subscribing to pipeline_errors table for error monitoring...");
 
-      return {
-        id: `v-custom-${Math.floor(Math.random() * 100000)}`,
-        name: name.charAt(0).toUpperCase() + name.slice(1),
-        url,
-        category,
-        tags: tags.length ? tags : ["uploaded", category.toLowerCase()],
-        status: "Available",
-        usageCount: 0,
-        duration: "0:10",
-        resolution: "1080x1920",
-        dateAdded: new Date().toISOString().split("T")[0]
-      };
-    });
-
-    setAssets((prev) => [...newClips, ...prev]);
-    addToast("success", `Bulk registered ${newClips.length} assets successfully!`);
-    addLog("POSTGRES-DB", "SUCCESS", `Bulk insert committed. Added ${newClips.length} background assets to vortex_video_db.`);
-  }, [addToast, addLog]);
-
-  // Video Update Handler (from review deck editor)
-  const handleUpdateVideo = useCallback((updated: RenderedVideo) => {
-    setRenderedVideo(updated);
-    addToast("success", "Draft metadata saved!");
-  }, [addToast]);
-
-  // Spark Generation Engine Core
-  const handleSparkPipeline = async (config: LaunchpadConfig) => {
-    if (isGenerating) return;
-
-    setIsGenerating(true);
-    setCurrentStep(1);
-    setProgress(5);
-    setLogs([]);
-    setRenderedVideo(null);
-    setCurrentJobId(null);
-
-    // Auto-route to Assembly Line console during active generation
-    setActiveSection("assembly");
-
-    addToast("info", "Video Engine pipeline online. Initiating live render...");
-    addLog("ENGINE", "INFO", "RUNNING IN LIVE PRODUCTION ENVELOPE");
-    addLog("n8n-GATEWAY", "INFO", `Dispatching HTTP POST payload to webhook: ${settingsConfig.n8nWebhookUrl}`);
-
-    const payload = {
-      ...config,
-      timestamp: new Date().toISOString(),
-      availableClips: assets.filter(a => a.status === "Available").map(a => ({ id: a.id, name: a.name, url: a.url }))
-    };
-
-    addLog("n8n-GATEWAY", "INFO", `POST Payload Title: "${payload.title}"`);
-    addLog("n8n-GATEWAY", "INFO", `POST Payload Script Snippet: "${payload.script.substring(0, 60)}..."`);
-    addLog("POSTGRES-DB", "INFO", "Syncing active stock clip inventory for Gemini asset parsing...");
-
-    try {
-      const response = await fetch(settingsConfig.n8nWebhookUrl, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json"
+    const channel = supabase
+      .channel("global-error-tracker")
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "pipeline_errors"
         },
-        body: JSON.stringify(payload)
+        (payload: any) => {
+          console.error("PIPELINE CRASH DETECTED:", payload.new);
+          
+          const newErr = payload.new;
+          if (newErr) {
+            const errorJobId = String(newErr.job_id || newErr.jobId || "");
+            
+            if (isGenerating) {
+              if (currentJobId && errorJobId && errorJobId !== currentJobId) {
+                return;
+              }
+
+              const node = newErr.node_name || newErr.nodeName || "Pipeline Node";
+              const errorMsg = newErr.error_message || newErr.errorMessage || newErr.error || "Execution failed";
+              
+              setPipelineError(`[${node}] ${errorMsg}`);
+              setIsGenerating(false);
+              setProgress(0);
+              addToast("warn", `Pipeline Failure: ${node}`);
+              addLog(node, "ERROR", errorMsg);
+            }
+          }
+        }
+      )
+      .subscribe((status: string) => {
+        console.log(`pipeline_errors subscription status: ${status}`);
       });
 
-      if (!response.ok) {
-        if (response.status === 404) {
-          throw new Error("n8n Webhook not registered (404). Ensure your n8n workflow is toggled to 'ACTIVE' (top-right switch), or click 'Listen for test event' if using the test URL.");
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [settingsConfig, isGenerating, currentJobId, addLog, addToast]);
+
+  // ─── SSE: Real-time n8n feedback stream ───────────────────────────
+  useEffect(() => {
+    if (!isGenerating) return;
+
+    const pipelineId = currentJobId || 'pipeline-core-01';
+    const eventSource = new EventSource(`/api/logs/stream?pipelineId=${pipelineId}`);
+
+    eventSource.onmessage = (event) => {
+      try {
+        const payload = JSON.parse(event.data);
+
+        // Skip the initial connection heartbeat
+        if (payload.type === 'connected') {
+          addLog('SSE-GATEWAY', 'SUCCESS', `Live feedback stream connected [${payload.pipelineId}]`);
+          return;
         }
-        throw new Error(`Orchestration Node returned status: ${response.status}`);
+
+        // Feed log line into the Assembly Line console
+        if (payload.type === 'log') {
+          const source = (payload.stage || 'n8n').toUpperCase();
+          const level: 'INFO' | 'SUCCESS' | 'WARN' | 'ERROR' = payload.level || 'INFO';
+          addLog(source, level, payload.message || '');
+
+          // If the n8n payload includes a pipeline status update, drive the stepper
+          if (payload.status) {
+            updateUI(payload.status, payload.data || {});
+          }
+
+          // If the n8n payload includes a progress value, update the bar directly
+          if (payload.progress !== undefined) {
+            setProgress(Number(payload.progress));
+          }
+        }
+      } catch {
+        // Ignore malformed SSE data
+      }
+    };
+
+    eventSource.onerror = () => {
+      console.warn('SSE connection lost. Will auto-reconnect...');
+    };
+
+    return () => {
+      eventSource.close();
+    };
+  }, [isGenerating, currentJobId, addLog, updateUI]);
+
+  // Pipeline trigger handler
+  const handleLaunchpadGenerate = async (config: LaunchpadConfig) => {
+    setIsGenerating(true);
+    setPipelineError(null);
+    setCurrentStep(0);
+    setProgress(0);
+    setRenderedVideo(null);
+    setActiveView("assembly");
+
+    addLog("LAUNCHPAD", "INFO", `Pipeline triggered: "${config.title}"`);
+    addLog("LAUNCHPAD", "INFO", `Script length: ${config.script.length} chars`);
+
+    try {
+      const webhookUrl = settingsConfig.n8nWebhookUrl;
+      if (!webhookUrl || webhookUrl.includes("placeholder")) {
+        addLog("n8n-GATEWAY", "ERROR", "Webhook URL not configured. Please set it in Settings before triggering the pipeline.");
+        addToast("warn", "n8n Webhook URL is not configured.");
+        setIsGenerating(false);
+        return;
       }
 
-      const data = await response.json();
+      addLog("n8n-GATEWAY", "INFO", `POST → ${webhookUrl}`);
+      const res = await fetch(webhookUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: config.title,
+          script: config.script,
+          aspectRatio: config.aspectRatio,
+          voice: config.voice,
+          tone: config.tone,
+          subtitleStyle: config.subtitleStyle,
+          musicCategory: config.musicCategory,
+          duration: config.duration
+        })
+      });
 
-      const jobId = data.jobId || data.job_id || data.id;
+      if (!res.ok) throw new Error(`Webhook responded ${res.status}`);
 
-      if (jobId) {
-        // n8n returned a job ID directly — start tracking immediately
-        addLog("n8n-GATEWAY", "SUCCESS", "Webhook returned Job ID directly!");
-        addLog("n8n-GATEWAY", "INFO", `Job ID: ${jobId}. Initializing Supabase UPDATE Tracking...`);
-        setCurrentJobId(jobId);
-        addToast("info", "Live background job queued. Tracking status via Supabase...");
-      } else {
-        // n8n responded but no jobId yet — watch the table for INSERT events
-        console.log("n8n webhook acknowledged. Waiting for job row in video_jobs table...", data);
-        addLog("n8n-GATEWAY", "SUCCESS", "Webhook dispatched successfully to n8n!");
-        addLog("SUPABASE", "INFO", "Watching video_jobs table for new row insertion from n8n pipeline...");
-        setWaitingForJob(true);
-        addToast("info", "Pipeline dispatched. Waiting for n8n to create the job...");
-      }
-
-    } catch (err: any) {
-      addLog("n8n-GATEWAY", "ERROR", `Webhook failure: ${err.message || err}`);
+      addLog("n8n-GATEWAY", "SUCCESS", "Webhook acknowledged. Waiting for job creation...");
+      setWaitingForJob(true);
+    } catch (e: any) {
+      addLog("n8n-GATEWAY", "ERROR", `Webhook call failed: ${e.message || e}`);
+      addToast("warn", "Failed to reach n8n webhook.");
       setIsGenerating(false);
-      setProgress(0);
-      setCurrentStep(0);
-      addToast("warn", `Connection error: ${err.message || "Failed to trigger live webhook render"}`);
     }
   };
 
-  return (
-    <div className="flex flex-col min-h-screen bg-space-950 text-gray-100 bg-radial-gradient-glow bg-radial-grid">
+  const viewTabs = [
+    { key: "launchpad" as const, label: "Launchpad", icon: Rocket },
+    { key: "assembly" as const, label: "Assembly Line", icon: Clapperboard },
+    { key: "review" as const, label: "Review Deck", icon: MonitorPlay },
+  ];
 
-      {/* Toast Alert Popups Stack */}
+  return (
+    <div className="flex flex-col min-h-screen bg-surface-bg text-text-primary">
+
+      {/* Toast Alert Popups */}
       <div className="fixed top-6 right-6 z-50 flex flex-col space-y-2.5 max-w-sm w-full">
         {toasts.map((toast) => {
-          let bgClass = "bg-space-900 border-indigo-500/30 text-indigo-400";
+          let bgClass = "bg-white border-brand-purple/20 text-brand-purple";
           let Icon = Info;
           if (toast.type === "success") {
-            bgClass = "bg-space-900 border-emerald-500/30 text-emerald-400";
+            bgClass = "bg-white border-emerald-400/30 text-emerald-600";
             Icon = CheckCircle2;
           }
           if (toast.type === "warn") {
-            bgClass = "bg-space-900 border-rose-500/30 text-rose-400";
+            bgClass = "bg-white border-red-400/30 text-red-500";
             Icon = AlertCircle;
           }
 
           return (
             <div
               key={toast.id}
-              className={`flex items-start space-x-3 p-4 rounded-xl border backdrop-blur-md shadow-2xl transition-all duration-300 animate-float ${bgClass}`}
+              className={`flex items-start space-x-3 p-4 rounded-xl border shadow-lg shadow-black/5 transition-all duration-300 animate-[slide-up_0.4s_cubic-bezier(0.16,1,0.3,1)_forwards] ${bgClass}`}
             >
               <Icon className="w-5 h-5 shrink-0 mt-0.5" />
-              <div className="flex-grow font-mono text-[11px]">
-                <p className="text-gray-300 font-bold leading-normal">{toast.message}</p>
+              <div className="flex-grow text-sm">
+                <p className="font-medium leading-normal">{toast.message}</p>
               </div>
               <button
                 onClick={() => setToasts((prev) => prev.filter((t) => t.id !== toast.id))}
-                className="text-gray-500 hover:text-white shrink-0 cursor-pointer"
+                className="text-text-muted hover:text-text-primary shrink-0 cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -579,7 +705,7 @@ export default function Dashboard() {
         })}
       </div>
 
-      {/* Navigation header */}
+      {/* Top Navigation */}
       <Navbar
         onOpenSettings={() => setIsSettingsOpen(true)}
         n8nConnected={n8nConnected}
@@ -587,240 +713,66 @@ export default function Dashboard() {
         supabaseConnected={supabaseConnected}
       />
 
-      {/* Connectivity Banner Alert */}
-      {(!n8nConnected || !supabaseConnected || !dbConnected) && (
-        <div className="bg-amber-500/10 border-b border-amber-500/30 text-amber-300 px-6 py-2.5 flex items-center justify-between text-xs font-mono select-none">
-          <div className="flex items-center space-x-2.5">
-            <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
-            </span>
-            <span className="font-semibold tracking-wide uppercase">Pipeline Connectivity Alert:</span>
-            <span>
-              {!n8nConnected && !supabaseConnected
-                ? "n8n Webhook Endpoint and Supabase API Node are offline. Render dispatches are restricted."
-                : !n8nConnected
-                  ? "n8n Webhook Endpoint is currently offline. Generation requests will fail."
-                  : !supabaseConnected
-                    ? "Supabase real-time API Node returned connection errors. Real-time status tracking will fallback."
-                    : "Postgres local DB URI has connection warnings."}
-            </span>
+      {/* Main Layout */}
+      <div className="flex flex-grow overflow-hidden h-[calc(100vh-65px)]">
+
+        {/* Main Workspace */}
+        <main className="flex-grow flex flex-col overflow-hidden">
+          {/* View Tab Bar */}
+          <div className="flex items-center space-x-1 px-6 pt-4 pb-0 flex-shrink-0">
+            {viewTabs.map((tab) => (
+              <button
+                key={tab.key}
+                onClick={() => setActiveView(tab.key)}
+                className={`flex items-center space-x-2 px-4 py-2.5 rounded-t-xl text-sm font-semibold transition-all cursor-pointer border border-b-0 ${
+                  activeView === tab.key
+                    ? "bg-white text-brand-purple border-space-800/60 shadow-sm"
+                    : "bg-transparent text-text-muted border-transparent hover:text-text-primary hover:bg-white/50"
+                }`}
+              >
+                <tab.icon className="w-4 h-4" />
+                <span>{tab.label}</span>
+              </button>
+            ))}
           </div>
-          <button
-            onClick={() => setIsSettingsOpen(true)}
-            className="px-3 py-1 rounded bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-200 hover:text-white font-bold transition-all cursor-pointer"
-          >
-            CONFIGURE NODES
-          </button>
-        </div>
-      )}
 
-      {/* Workspace Wrapper (Sidebar + Main Content Area) */}
-      <div className="flex flex-grow overflow-hidden h-[calc(100vh-64px)]">
-
-        {/* Left Sidebar Navigation */}
-        <aside className="w-72 bg-space-900/60 backdrop-blur-md border-r border-space-800/80 flex flex-col justify-between p-4 shrink-0 hidden md:flex h-full select-none animate-slide-in-left">
-          <div className="space-y-6">
-            <div>
-              <p className="text-[10px] font-mono tracking-widest text-gray-500 uppercase px-3.5 mb-3">
-                Pipeline Workspace
-              </p>
-              <div className="flex flex-col space-y-1.5">
-                {/* Launchpad Button */}
-                <button
-                  onClick={() => setActiveSection("launchpad")}
-                  className={`w-full flex items-center justify-between px-3.5 py-3 rounded-xl text-xs font-bold transition-all duration-300 cursor-pointer ${activeSection === "launchpad"
-                      ? "bg-indigo-500/10 border-l-2 border-indigo-500 text-white shadow-sm font-extrabold"
-                      : "text-gray-400 hover:text-gray-200 hover:bg-space-800/30"
-                    }`}
-                >
-                  <div className="flex items-center space-x-2.5">
-                    <Sparkles className={`w-4 h-4 shrink-0 ${activeSection === "launchpad" ? "text-indigo-400" : "text-gray-500"}`} />
-                    <span>Launchpad</span>
-                  </div>
-                </button>
-
-                {/* Assembly Line Button */}
-                <button
-                  onClick={() => setActiveSection("assembly")}
-                  className={`w-full flex items-center justify-between px-3.5 py-3 rounded-xl text-xs font-bold transition-all duration-300 cursor-pointer relative ${activeSection === "assembly"
-                      ? "bg-indigo-500/10 border-l-2 border-indigo-500 text-white shadow-sm font-extrabold"
-                      : "text-gray-400 hover:text-gray-200 hover:bg-space-800/30"
-                    }`}
-                >
-                  <div className="flex items-center space-x-2.5">
-                    <Terminal className={`w-4 h-4 shrink-0 ${activeSection === "assembly" ? "text-indigo-400" : "text-gray-500"}`} />
-                    <span>Assembly Line</span>
-                  </div>
-
-                  {isGenerating ? (
-                    <span className="relative flex h-2 w-2 shrink-0">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                      <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-                    </span>
-                  ) : progress > 0 && progress < 100 ? (
-                    <span className="text-[9px] font-mono font-bold bg-indigo-500/20 text-indigo-400 border border-indigo-500/30 px-1.5 py-0.5 rounded">
-                      {progress}%
-                    </span>
-                  ) : null}
-                </button>
-
-                {/* Review Deck Button */}
-                <button
-                  onClick={() => setActiveSection("review")}
-                  className={`w-full flex items-center justify-between px-3.5 py-3 rounded-xl text-xs font-bold transition-all duration-300 cursor-pointer relative ${activeSection === "review"
-                      ? "bg-indigo-500/10 border-l-2 border-indigo-500 text-white shadow-sm font-extrabold"
-                      : "text-gray-400 hover:text-gray-200 hover:bg-space-800/30"
-                    }`}
-                >
-                  <div className="flex items-center space-x-2.5">
-                    <Play className={`w-4 h-4 shrink-0 ${activeSection === "review" ? "text-indigo-400" : "text-gray-500"}`} />
-                    <span>Review Deck</span>
-                  </div>
-
-                  {renderedVideo && (
-                    <span className="relative flex h-2 w-2 shrink-0">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-indigo-400 opacity-75"></span>
-                      <span className="relative inline-flex rounded-full h-2 w-2 bg-indigo-500"></span>
-                    </span>
-                  )}
-                </button>
-
-                {/* Footage Vault Button */}
-                <button
-                  onClick={() => setActiveSection("vault")}
-                  className={`w-full flex items-center justify-between px-3.5 py-3 rounded-xl text-xs font-bold transition-all duration-300 cursor-pointer ${activeSection === "vault"
-                      ? "bg-indigo-500/10 border-l-2 border-indigo-500 text-white shadow-sm font-extrabold"
-                      : "text-gray-400 hover:text-gray-200 hover:bg-space-800/30"
-                    }`}
-                >
-                  <div className="flex items-center space-x-2.5">
-                    <Film className={`w-4 h-4 shrink-0 ${activeSection === "vault" ? "text-indigo-400" : "text-gray-500"}`} />
-                    <span>Footage Vault</span>
-                  </div>
-                  <span className="text-[9px] font-mono bg-space-950 px-2 py-0.5 rounded border border-space-800 text-gray-505 text-gray-500">
-                    {assets.length}
-                  </span>
-                </button>
-              </div>
+          {/* Active View Content */}
+          <div className="flex-grow overflow-y-auto p-6 bg-white mx-0 border-t border-space-800/60">
+            <div className={activeView === "launchpad" ? "block h-full" : "hidden"}>
+              <Launchpad
+                onGenerate={handleLaunchpadGenerate}
+                isGenerating={isGenerating}
+                researchWebhookUrl={settingsConfig.n8nResearchWebhookUrl}
+                supabaseUrl={settingsConfig.supabaseUrl}
+                supabaseAnonKey={settingsConfig.supabaseAnonKey}
+              />
             </div>
-          </div>
 
-          {/* Sidebar Footer info */}
-          <div className="p-3.5 bg-space-950/40 rounded-xl border border-space-800/80 font-mono text-[9px] text-gray-500 space-y-1 select-none">
-            <p className="font-bold tracking-wider text-gray-400">FINELAI PLATFORM OS</p>
-            <p>STATUS: <span className="text-emerald-400 font-bold">OPERATIONAL</span></p>
-            <p className="text-[8px] text-indigo-400/60 font-semibold">NODE: PIPELINE-CORE-01</p>
-          </div>
-        </aside>
+            <div className={activeView === "assembly" ? "block h-full" : "hidden"}>
+              <AssemblyLine
+                currentStep={currentStep}
+                progress={progress}
+                logs={logs}
+                isGenerating={isGenerating}
+                pipelineError={pipelineError}
+              />
+            </div>
 
-        {/* Main Content Pane */}
-        <main className="flex-grow p-6 overflow-y-auto flex flex-col space-y-6">
-
-          {/* Responsive Horizontal Tab Bar (Visible on mobile/tablet, hidden on desktop) */}
-          <div className="flex md:hidden bg-space-900/90 p-1 rounded-xl border border-space-700/80 w-full relative overflow-hidden backdrop-blur-md shadow-2xl shrink-0 select-none">
-            <button
-              onClick={() => setActiveSection("launchpad")}
-              className={`flex-1 flex items-center justify-center space-x-1.5 py-2.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all duration-300 cursor-pointer ${activeSection === "launchpad"
-                  ? "bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-lg font-black"
-                  : "text-gray-400 hover:text-gray-200"
-                }`}
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Launchpad</span>
-            </button>
-
-            <button
-              onClick={() => setActiveSection("assembly")}
-              className={`flex-1 flex items-center justify-center space-x-1.5 py-2.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all duration-300 cursor-pointer relative ${activeSection === "assembly"
-                  ? "bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-lg font-black"
-                  : "text-gray-400 hover:text-gray-200"
-                }`}
-            >
-              <Terminal className="w-3.5 h-3.5" />
-              <span>Assembly</span>
-              {isGenerating && (
-                <span className="absolute top-1 right-1 flex h-1.5 w-1.5">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500"></span>
-                </span>
-              )}
-            </button>
-
-            <button
-              onClick={() => setActiveSection("review")}
-              className={`flex-1 flex items-center justify-center space-x-1.5 py-2.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all duration-300 cursor-pointer relative ${activeSection === "review"
-                  ? "bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-lg font-black"
-                  : "text-gray-400 hover:text-gray-200"
-                }`}
-            >
-              <Play className="w-3.5 h-3.5" />
-              <span>Review</span>
-              {renderedVideo && (
-                <span className="absolute top-1 right-1 flex h-1.5 w-1.5">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-indigo-400 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-indigo-500"></span>
-                </span>
-              )}
-            </button>
-
-            <button
-              onClick={() => setActiveSection("vault")}
-              className={`flex-1 flex items-center justify-center space-x-1.5 py-2.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all duration-300 cursor-pointer ${activeSection === "vault"
-                  ? "bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-lg font-black"
-                  : "text-gray-400 hover:text-gray-200"
-                }`}
-            >
-              <Film className="w-3.5 h-3.5" />
-              <span>Vault</span>
-            </button>
-          </div>
-
-          {/* Active Section Content Workspace */}
-          <div className="flex-grow w-full transition-all duration-500 ease-in-out">
-            {activeSection === "launchpad" && (
-              <div className="w-full h-full animate-fade-in">
-                <Launchpad onGenerate={handleSparkPipeline} isGenerating={isGenerating} />
-              </div>
-            )}
-
-            {activeSection === "assembly" && (
-              <div className="w-full h-full animate-fade-in">
-                <AssemblyLine
-                  currentStep={currentStep}
-                  progress={progress}
-                  logs={logs}
-                  isGenerating={isGenerating}
-                />
-              </div>
-            )}
-
-            {activeSection === "review" && (
-              <div className="w-full h-full animate-fade-in">
-                <ReviewDeck
-                  video={renderedVideo}
-                  onUpdateVideo={handleUpdateVideo}
-                  onAddLog={addLog}
-                  currentJobId={currentJobId}
-                />
-              </div>
-            )}
-
-            {activeSection === "vault" && (
-              <div className="w-full h-full animate-fade-in">
-                <Vault
-                  assets={assets}
-                  onRecycle={handleRecycleAsset}
-                  onDelete={handleDeleteAsset}
-                  onBulkUpload={handleBulkUpload}
-                />
-              </div>
-            )}
+            <div className={activeView === "review" ? "block h-full" : "hidden"}>
+              <ReviewDeck
+                video={renderedVideo}
+                onUpdateVideo={setRenderedVideo}
+                onAddLog={addLog}
+                currentJobId={currentJobId}
+                onRefetch={() => loadLatestVideoFromDB(true)}
+                publishWebhookUrl={settingsConfig.n8nPublishWebhookUrl}
+              />
+            </div>
           </div>
         </main>
       </div>
 
-      {/* Settings credentials persistence modal */}
+      {/* Settings Modal */}
       <SettingsModal
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}

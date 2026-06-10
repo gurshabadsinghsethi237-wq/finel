@@ -1,10 +1,12 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { X, Server, Key, Play, Shield, RefreshCw } from "lucide-react";
+import { X, Server, Key, Shield, RefreshCw } from "lucide-react";
 
 interface SettingsConfig {
+  n8nResearchWebhookUrl: string;
   n8nWebhookUrl: string;
+  n8nPublishWebhookUrl: string;
   supabaseUrl: string;
   supabaseAnonKey: string;
 }
@@ -16,9 +18,11 @@ interface SettingsModalProps {
 }
 
 const DEFAULT_CONFIG: SettingsConfig = {
+  n8nResearchWebhookUrl: "http://localhost:5678/webhook/research-trigger",
   n8nWebhookUrl: "http://localhost:5678/webhook/video-render-trigger",
-  supabaseUrl: "https://placeholder-url.supabase.co",
-  supabaseAnonKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.placeholder-key"
+  n8nPublishWebhookUrl: "http://localhost:5678/webhook/publish-trigger",
+  supabaseUrl: "",
+  supabaseAnonKey: ""
 };
 
 export default function SettingsModal({ isOpen, onClose, onSave }: SettingsModalProps) {
@@ -57,113 +61,145 @@ export default function SettingsModal({ isOpen, onClose, onSave }: SettingsModal
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md transition-all">
-      <div className="glass-panel w-full max-w-lg rounded-2xl border border-space-700 overflow-hidden shadow-2xl animate-float-slow">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/30 backdrop-blur-sm transition-all">
+      <div className="bg-white w-full max-w-lg rounded-2xl border border-space-700 overflow-hidden shadow-2xl">
         
         {/* Header */}
         <div className="px-6 py-4 bg-space-900 border-b border-space-700/60 flex items-center justify-between">
           <div className="flex items-center space-x-2.5">
-            <div className="p-1.5 rounded bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
-              <Shield className="w-4.5 h-4.5" />
+            <div className="p-1.5 rounded-lg bg-brand-purple-bg text-brand-purple border border-brand-purple-border">
+              <Shield className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-xs font-black uppercase tracking-widest text-white">PIPELINE CONTROL NODE</h3>
-              <p className="text-[10px] text-gray-500 font-mono">Connect local automation webhooks and DB endpoints</p>
+              <h3 className="text-sm font-bold text-text-primary">Pipeline Configuration</h3>
+              <p className="text-[11px] text-text-muted">Connect automation webhooks and database endpoints</p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg hover:bg-space-800 text-gray-400 hover:text-white transition-colors cursor-pointer"
+            className="p-1.5 rounded-lg hover:bg-space-800 text-text-muted hover:text-text-primary transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Content Form */}
-        <form onSubmit={handleSave} className="p-6 space-y-4 font-mono text-xs text-gray-300">
+        <form onSubmit={handleSave} className="p-6 space-y-4 text-sm">
           
           {showSavedToast ? (
-            <div className="py-8 flex flex-col items-center justify-center text-center space-y-2 text-emerald-400">
-              <span className="w-8 h-8 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center">
-                <Check className="w-4 h-4" />
+            <div className="py-8 flex flex-col items-center justify-center text-center space-y-2 text-emerald-600">
+              <span className="w-10 h-10 rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center">
+                <Check className="w-5 h-5" />
               </span>
-              <p className="text-xs font-bold uppercase tracking-wider">Parameters Committed!</p>
-              <p className="text-[10px] text-gray-500">Persisted locally in the sandbox container.</p>
+              <p className="text-sm font-bold">Configuration Saved!</p>
+              <p className="text-xs text-text-muted">Settings persisted in local storage.</p>
             </div>
           ) : (
             <>
-              {/* n8n URL */}
+              {/* n8n Research Webhook URL */}
               <div className="space-y-1.5">
-                <label className="text-[10px] text-gray-400 flex items-center space-x-1.5">
-                  <Server className="w-3.5 h-3.5 text-indigo-400" />
-                  <span>n8n TRIGGER WEBHOOK URL</span>
+                <label className="text-xs text-text-secondary font-medium flex items-center space-x-1.5">
+                  <Server className="w-3.5 h-3.5 text-brand-purple" />
+                  <span>n8n Research Webhook URL</span>
+                </label>
+                <input
+                  type="url"
+                  value={config.n8nResearchWebhookUrl || ""}
+                  onChange={(e) => setConfig({ ...config, n8nResearchWebhookUrl: e.target.value })}
+                  placeholder="http://localhost:5678/webhook/research..."
+                  className="input-field"
+                  required
+                />
+              </div>
+
+              {/* n8n Render Webhook URL */}
+              <div className="space-y-1.5">
+                <label className="text-xs text-text-secondary font-medium flex items-center space-x-1.5">
+                  <Server className="w-3.5 h-3.5 text-brand-purple" />
+                  <span>n8n Render Webhook URL</span>
                 </label>
                 <input
                   type="url"
                   value={config.n8nWebhookUrl}
                   onChange={(e) => setConfig({ ...config, n8nWebhookUrl: e.target.value })}
-                  placeholder="http://localhost:5678/webhook/..."
-                  className="w-full bg-space-950 border border-space-700 rounded-lg p-2.5 text-white focus:outline-none focus:border-indigo-500/50"
+                  placeholder="http://localhost:5678/webhook/video-render..."
+                  className="input-field"
+                  required
+                />
+              </div>
+
+              {/* n8n Publish Webhook URL */}
+              <div className="space-y-1.5">
+                <label className="text-xs text-text-secondary font-medium flex items-center space-x-1.5">
+                  <Server className="w-3.5 h-3.5 text-brand-purple" />
+                  <span>n8n Publish Webhook URL</span>
+                </label>
+                <input
+                  type="url"
+                  value={config.n8nPublishWebhookUrl || ""}
+                  onChange={(e) => setConfig({ ...config, n8nPublishWebhookUrl: e.target.value })}
+                  placeholder="http://localhost:5678/webhook/publish-trigger"
+                  className="input-field"
                   required
                 />
               </div>
 
               {/* Supabase URL */}
               <div className="space-y-1.5">
-                <label className="text-[10px] text-gray-400 flex items-center space-x-1.5">
-                  <Server className="w-3.5 h-3.5 text-indigo-400" />
-                  <span>SUPABASE PROJECT URL</span>
+                <label className="text-xs text-text-secondary font-medium flex items-center space-x-1.5">
+                  <Server className="w-3.5 h-3.5 text-brand-purple" />
+                  <span>Supabase Project URL</span>
                 </label>
                 <input
                   type="url"
                   value={config.supabaseUrl || ""}
                   onChange={(e) => setConfig({ ...config, supabaseUrl: e.target.value })}
                   placeholder="https://your-project.supabase.co"
-                  className="w-full bg-space-950 border border-space-700 rounded-lg p-2.5 text-white focus:outline-none focus:border-indigo-500/50"
+                  className="input-field"
                   required
                 />
               </div>
 
               {/* Supabase Anon Key */}
               <div className="space-y-1.5">
-                <label className="text-[10px] text-gray-400 flex items-center space-x-1.5">
-                  <Key className="w-3.5 h-3.5 text-indigo-400" />
-                  <span>SUPABASE ANON KEY</span>
+                <label className="text-xs text-text-secondary font-medium flex items-center space-x-1.5">
+                  <Key className="w-3.5 h-3.5 text-brand-purple" />
+                  <span>Supabase Anon Key</span>
                 </label>
                 <input
                   type="password"
                   value={config.supabaseAnonKey || ""}
                   onChange={(e) => setConfig({ ...config, supabaseAnonKey: e.target.value })}
-                  placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.anon-key"
-                  className="w-full bg-space-950 border border-space-700 rounded-lg p-2.5 text-white focus:outline-none focus:border-indigo-500/50"
+                  placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+                  className="input-field"
                   required
                 />
               </div>
 
-              {/* Bottom footer button states */}
-              <div className="flex items-center justify-between pt-4 border-t border-space-700/60 mt-6">
+              {/* Action Buttons */}
+              <div className="flex items-center justify-between pt-4 border-t border-space-800 mt-6">
                 <button
                   type="button"
                   onClick={handleReset}
-                  className="flex items-center space-x-1 text-gray-500 hover:text-gray-300 font-bold transition-colors cursor-pointer"
+                  className="flex items-center space-x-1.5 text-text-muted hover:text-text-primary font-medium text-xs transition-colors cursor-pointer"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
-                  <span>RESET DEFAULTS</span>
+                  <span>Reset Defaults</span>
                 </button>
                 
                 <div className="flex items-center space-x-2">
                   <button
                     type="button"
                     onClick={onClose}
-                    className="px-4 py-2 rounded-lg bg-space-850 border border-space-700 hover:border-space-600 text-gray-400 hover:text-white transition-all cursor-pointer font-semibold"
+                    className="px-4 py-2 rounded-xl border border-space-700 text-text-secondary hover:text-text-primary hover:border-space-600 transition-all cursor-pointer font-medium text-sm"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-black transition-all cursor-pointer"
+                    className="px-5 py-2 rounded-xl bg-brand-purple hover:bg-brand-purple/90 text-white font-bold transition-all cursor-pointer text-sm shadow-md shadow-brand-purple/15"
                   >
-                    SAVE CONFIG
+                    Save Config
                   </button>
                 </div>
               </div>
